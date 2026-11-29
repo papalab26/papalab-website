@@ -1121,6 +1121,41 @@ function muzzleScene(u,pose){
   return [fx+sgn*m[0]/3,fy+m[1]/3];
 }
 function sceneToScreen(pt){return [pt[0]*SCN.S,pt[1]*SCN.S+SCN.TY];}
+function poseOf(u){
+  const pose=unitPose(u),hurt=hurtAmt(u);
+  if(u.type==='tank'&&hurt>0)pose.root={dx:-hurt*6};
+  return pose;
+}
+// 畫出來的身體外框中心（不含旗、尾焰、核心光）。含走路起伏、飛行高度、左右翻轉。
+function visualCenter(u){
+  const pose=poseOf(u),fac=u.side==='player'?'ally':'enemy';
+  let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9,n=0;
+  for(const part of rigParts(u.type)){
+    if(part.id==='flag'||part.id==='flame'||part.id==='core_glow')continue;
+    const pp=pose[part.id]||{};if(pp.hide)continue;
+    const key=pp.variant||part.file_key||part.id,a=AS[partKey(u.type,fac,key)];if(!a)continue;
+    const pv=(!pp.variant&&part.pivot)?part.pivot:(a.pivot||[0,0]),w=a.src_size[0],h=a.src_size[1];
+    for(const [ix,iy] of [[0,0],[w,0],[0,h],[w,h]]){
+      const q=xformPartPoint(u.type,pose,part.id,[part.at[0]-pv[0]+ix,part.at[1]-pv[1]+iy]);
+      minX=Math.min(minX,q[0]);maxX=Math.max(maxX,q[0]);minY=Math.min(minY,q[1]);maxY=Math.max(maxY,q[1]);n++;
+    }
+  }
+  const [fx,fy]=unitFeet(u),sgn=u.side==='player'?1:-1;
+  if(!n){const hc=TBM.rigs[u.type]?.anchors?.hit_center||[0,-80];return [fx+sgn*hc[0]/3,fy+hc[1]/3];}
+  return [fx+sgn*(minX+maxX)/6,fy+(minY+maxY)/6];
+}
+function castleVisualCenter(side){
+  const c=CAS[side],m=TBM.castles[c.fac];if(!m)return [wx(side==='player'?P_CX+CW/2:C_CX+CW/2),SCN.GY-200];
+  const st=castleStateFor(side==='player'?pHP:cHP,levelCastleHP(side));
+  const bb=m.states[st].alpha_bbox,[gx,gy]=castleGC(c),gcx=m.ground_contact[0],gcy=m.ground_contact[1];
+  const sx=cx=>gx+(cx-gcx)/1.5,sy=cy=>gy+(cy-gcy)/1.5;
+  let x0=sx(bb[0]),x1=sx(bb[2]),y0=sy(bb[1]),y1=sy(bb[3]);
+  if(x0>x1){const t=x0;x0=x1;x1=t;}if(y0>y1){const t=y0;y0=y1;y1=t;}
+  const right=Math.max(1920,STAGE_W)/SCN.S;
+  const L=Math.max(x0,0),R=Math.min(x1,right),T=Math.max(y0,40),B=Math.min(y1,SCN.GY-8);
+  if(R-L<20||B-T<20)return [(x0+x1)/2,(y0+y1)/2];
+  return [(L+R)/2,(T+B)/2];
+}
 function poseSoldier(u,t,hurt){
   const walk=u.state==='walk',fire=(u.fireAnim||0)/12,s=walk?Math.sin(t*.2):0;
   const bob=walk?-Math.abs(Math.cos(t*.2))*5:Math.sin(t*.05)*1.5;
@@ -1210,13 +1245,39 @@ function drawDecor(v){
 }
 
 // ── 投射物／雷射／爆炸 ─────────────────────────────────────
-// 模擬座標照舊飛行；畫面起點改到槍口，越接近命中越回到模擬位置，所以爆炸仍落在目標上。
-function predictAim(u,p){
-  const isP=u.side==='player',en=nearest(u);
-  if(p.type==='bomb')return {x:en&&!en.fly?en.x+en.sz/2:(isP?C_CX+CW/2:P_CX+CW/2),y:GY};
-  if(en&&Math.abs((en.x+en.sz/2)-(u.x+u.sz/2))<=u.range+8)
-    return {x:en.x+en.sz/2,y:(p.type==='bullet'||p.type==='missile')?p.y:en.y+en.sz/2};
-  return {x:(isP?C_CX:P_CX)+CW/2,y:(p.type==='bullet'||p.type==='missile')?p.y:GY-CH/2};
+// 模擬的傷害與射程不變。畫面從槍口飛向「現在」的目標身體中心，爆炸也畫在那裡。
+function foeList(side){return units.filter(e=>e.side!==side&&e.state!=='die');}
+function lockTarget(shooter){
+  const en=nearest(shooter),foes=foeList(shooter.side);
+  if(en)return {kind:'unit',id:en.id};
+  if(foes.length===1)return {kind:'unit',id:foes[0].id};
+  return {kind:'castle',side:shooter.side==='player'?'cpu':'player'};
+}
+function targetUnit(tag){return tag&&tag.kind==='unit'?units.find(u=>u.id===tag.id&&u.state!=='die'):null;}
+function targetSim(tag){
+  const u=targetUnit(tag);
+  if(u)return {x:u.x+u.sz/2,y:u.y+u.sz/2};
+  if(tag&&tag.kind==='castle'){const cx=tag.side==='cpu'?C_CX:P_CX;return {x:cx+CW/2,y:GY-CH/2};}
+  return null;
+}
+function targetVisual(tag){
+  const u=targetUnit(tag);
+  if(u)return visualCenter(u);
+  if(tag&&tag.kind==='castle')return castleVisualCenter(tag.side);
+  return tag&&tag.last?tag.last:null;
+}
+function impactFocus(x,y){
+  let best=null,bd=1e9;
+  for(const u of units){
+    if(u.state==='die')continue;
+    const cx=u.x+u.sz/2,cy=u.y+u.sz/2,d=Math.hypot(x-cx,y-cy);
+    const close=d<u.sz/2+28||(y>=GY-2&&Math.abs(x-cx)<u.sz+80);
+    if(close&&d<bd){bd=d;best=u;}
+  }
+  if(best)return visualCenter(best);
+  if(x>=C_CX-8&&x<=C_CX+CW+16)return castleVisualCenter('cpu');
+  if(x>=P_CX-16&&x<=P_CX+CW+16)return castleVisualCenter('player');
+  return null;
 }
 function projScene(p){
   if(!p._vis){
@@ -1227,28 +1288,46 @@ function projScene(p){
       const isP=u.side==='player',sx=isP?u.x+u.sz+2:u.x-4,sy=u.y+u.sz*(u.foy??0.5);
       const d=Math.hypot(p.x-sx,p.y-sy);if(d<bd){bd=d;best=u;}
     }
-    let ox=0,oy=0,aim=null;
-    if(best&&bd<=9){const m=muzzleScene(best);ox=m[0]-wx(p.x);oy=m[1]-wy(p.y);aim=predictAim(best,p);}
-    p._vis={bornX:p.x,bornY:p.y,ox,oy,aim};
+    p._vis=best&&bd<=9?{bornX:p.x,bornY:p.y,origin:muzzleScene(best),target:lockTarget(best)}:null;
   }
-  const v=p._vis,x=wx(p.x),y=wy(p.y);
-  if(!v.ox&&!v.oy)return [x,y];
+  const v=p._vis;if(!v)return [wx(p.x),wy(p.y)];
+  const end=targetVisual(v.target);
+  if(v.target&&end)v.target.last=end;
+  const ts=targetSim(v.target);
   const traveled=Math.hypot(p.x-v.bornX,p.y-v.bornY);
-  const total=v.aim?Math.max(1,Math.hypot(v.aim.x-v.bornX,v.aim.y-v.bornY)):1;
-  const k=Math.max(0,1-traveled/total);
-  return [x+v.ox*k,y+v.oy*k];
+  let remain=ts?Math.hypot(p.x-ts.x,p.y-ts.y):0;
+  const tu=targetUnit(v.target);
+  const hit=p.type==='bomb'&&p.y>=GY-1
+    ||(tu&&Math.hypot(p.x-(tu.x+tu.sz/2),p.y-(tu.y+tu.sz/2))<tu.sz/2+7)
+    ||(v.target&&v.target.kind==='castle'&&p.x>=(v.target.side==='cpu'?C_CX:P_CX)&&p.x<=(v.target.side==='cpu'?C_CX:P_CX)+CW&&p.y>=GY-CH&&p.y<=GY);
+  if(hit)remain=0;
+  const denom=traveled+remain,k=denom>0.5?remain/denom:0;
+  const dest=end||[wx(p.x),wy(p.y)];
+  return [dest[0]+(v.origin[0]-dest[0])*k,dest[1]+(v.origin[1]-dest[1])*k];
 }
 function laserScene(e){
-  const ally=e.x2>e.x1,side=ally?'player':'cpu';
-  let src=null,bd=1e9;
-  for(const u of units){
-    if(u.side!==side||u.type!=='robot'||u.state==='die')continue;
-    const ox=ally?u.x+u.sz:u.x,d=Math.hypot(e.x1-ox,e.y1-(u.y+u.sz*(u.foy??0.5)));
-    if(d<bd){bd=d;src=u;}
+  if(!e._vis){
+    const ally=e.x2>e.x1,side=ally?'player':'cpu';
+    let src=null,bd=1e9;
+    for(const u of units){
+      if(u.side!==side||u.type!=='robot'||u.state==='die')continue;
+      const ox=ally?u.x+u.sz:u.x,d=Math.hypot(e.x1-ox,e.y1-(u.y+u.sz*(u.foy??0.5)));
+      if(d<bd){bd=d;src=u;}
+    }
+    let tgt=null,td=1e9;
+    for(const u of foeList(side)){
+      const d=Math.hypot(e.x2-(u.x+u.sz/2),e.y2-(u.y+u.sz/2));
+      if(d<td){td=d;tgt=u;}
+    }
+    const castle=tgt&&td<90?null:(e.x2>=C_CX?'cpu':e.x2<=P_CX+CW?'player':null);
+    e._vis={srcId:src&&bd<=12?src.id:null,tgtId:tgt&&td<90?tgt.id:null,castle};
   }
-  const x2=wx(e.x2),y2=wy(e.y2);
-  if(src&&bd<=12){const m=muzzleScene(src);return {x1:m[0],y1:m[1],x2,y2};}
-  return {x1:wx(e.x1)-(ally?20:-20),y1:FEET.robot-78,x2,y2};
+  const src=e._vis.srcId!=null?units.find(u=>u.id===e._vis.srcId&&u.state!=='die'):null;
+  const tgt=e._vis.tgtId!=null?units.find(u=>u.id===e._vis.tgtId&&u.state!=='die'):null;
+  const ally=e.x2>e.x1;
+  const start=src?muzzleScene(src):[wx(e.x1)-(ally?20:-20),FEET.robot-78];
+  const end=tgt?visualCenter(tgt):(e._vis.castle?castleVisualCenter(e._vis.castle):[wx(e.x2),wy(e.y2)]);
+  return {x1:start[0],y1:start[1],x2:end[0],y2:end[1]};
 }
 function drawProjV3(p){
   const [x,y]=projScene(p),dir=p.vx<0?-1:1;
@@ -1274,8 +1353,11 @@ function drawLaserV3(e){
   ctx.restore();
   sheetFx(ally?'fx_laser_end_ally_add':'fx_laser_end_enemy_add',0,x2,y2,72,a);
 }
+function boomScene(e){
+  return impactFocus(e.x,e.y)||[wx(e.x),e.y>=GY-.5?SCN.GY-28:wy(e.y)];
+}
 function drawBoomV3(e){
-  const t=1-e.life/e.max,x=wx(e.x),y=e.y>=GY-.5?SCN.GY-28:wy(e.y);
+  const t=1-e.life/e.max,[x,y]=boomScene(e);
   let id,size;
   if(e.r<16){id='fx_hit_spark_add';size=74;}else if(e.r<25){id='fx_explosion_s_add';size=120;}else if(e.r<33){id='fx_explosion_m_add';size=190;}else{id='fx_explosion_l_add';size=260;}
   const n=AS[id]?.frames?.cols||8;

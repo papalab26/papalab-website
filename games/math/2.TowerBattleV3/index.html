@@ -8,7 +8,8 @@
 <link rel="preload" href="assets/ui/screens/ui_screen_loading_bg.webp" as="image">
 <style>
 /* ════════════════════════════════════════════════════════════
-   鬥塔大戰 V3：1920×1080 舞台（橫向整體等比縮放），直向手機改為上下排列。
+   鬥塔大戰 V3：1920×1080 舞台。比 16:9 更寬的橫向螢幕會加寬戰場（不拉變形圖），
+   HUD 左右釘在螢幕邊緣；直向手機改為上下排列。
    9-slice 素材以 border-image 繪製；數值見 assets/manifest.js（layout_v3）。
    ════════════════════════════════════════════════════════════ */
 * { margin:0; padding:0; box-sizing:border-box; }
@@ -27,13 +28,16 @@ button:focus-visible { outline:4px solid #ffd76a; outline-offset:3px; }
 #sw { position:absolute; top:0; left:0; transform-origin:top left; }
 #gc { --k:1px; position:relative; width:1920px; height:1080px; overflow:hidden; background:#151820; }
 #scene { position:absolute; inset:0; }
-#cv { display:block; width:1920px; height:1080px; }
+#cv { display:block; width:100%; height:1080px; }
+#safeProbe { position:fixed; left:0; top:0; visibility:hidden; pointer-events:none; box-sizing:border-box;
+  width:env(safe-area-inset-left, 0px); height:env(safe-area-inset-top, 0px);
+  border-style:solid; border-color:transparent; border-width:0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) 0; }
 
 /* ── HUD ── */
 #hud { position:absolute; inset:0; pointer-events:none; z-index:2; }
 #hud button { pointer-events:auto; }
-.side-hud { position:absolute; top:16px; width:640px; height:70px; }
-#hudP { left:24px; } #hudC { left:1256px; }
+.side-hud { position:absolute; top:calc(16px + var(--safe-t, 0px)); width:640px; height:70px; }
+#hudP { left:calc(24px + var(--safe-l, 0px)); } #hudC { right:calc(24px + var(--safe-r, 0px)); left:auto; }
 .hpframe { position:absolute; inset:0; }
 #hudP .hpframe { --img:url(assets/ui/bars/ui_hp_frame_left.webp); --sl:50 60 50 190; --bw:25px 30px 25px 95px; }
 #hudC .hpframe { --img:url(assets/ui/bars/ui_hp_frame_right.webp); --sl:50 190 50 60; --bw:25px 95px 25px 30px; }
@@ -51,27 +55,28 @@ button:focus-visible { outline:4px solid #ffd76a; outline-offset:3px; }
 #hudP .sLbl { left:88px; } #hudP .hpNum { right:26px; }
 #hudC .sLbl { right:88px; } #hudC .hpNum { left:26px; }
 .lbl-p,.lbl-c { color:#f4efe2; }
-#midTitle { position:absolute; left:840px; top:18px; width:240px; height:76px; --img:url(assets/ui/panels/ui_panel_points.webp); --sl:48 48 48 160; --bw:24px 24px 24px 80px; display:flex; align-items:center; }
+#midTitle { position:absolute; left:calc(50% - 120px); top:calc(18px + var(--safe-t, 0px)); width:240px; height:76px; --img:url(assets/ui/panels/ui_panel_points.webp); --sl:48 48 48 160; --bw:24px 24px 24px 80px; display:flex; align-items:center; }
 #midTitle .gtitle,.pts-icon { display:none; }
 #midTitle .coin { position:absolute; left:20px; top:16px; width:44px; height:44px; }
 #myPts { position:absolute; left:84px; right:46px; text-align:center; font-size:40px; font-weight:900; color:var(--gold); }
 .pts-unit { position:absolute; right:20px; font-size:20px; font-weight:800; color:#d9c18a; }
 #hudRow2 { position:absolute; inset:0; }
-.ctrl-btn { position:absolute; top:94px; width:80px; height:80px; border:0; background:url(assets/ui/buttons/ui_btn_icon_round_normal.webp) center/100% 100% no-repeat; font-size:0; color:transparent; cursor:pointer; }
+.ctrl-btn { position:absolute; top:calc(94px + var(--safe-t, 0px)); width:80px; height:80px; border:0; background:url(assets/ui/buttons/ui_btn_icon_round_normal.webp) center/100% 100% no-repeat; font-size:0; color:transparent; cursor:pointer; }
 .ctrl-btn::after { content:''; position:absolute; inset:15px; background:var(--ico) center/contain no-repeat; }
 .ctrl-btn:active { background-image:url(assets/ui/buttons/ui_btn_icon_round_pressed.webp); }
-#pauseBtn { left:24px; --ico:url(assets/icons/icon_pause.webp); }
-#muteBtn { left:112px; --ico:url(assets/icons/icon_sound_on.webp); }
+#pauseBtn { left:calc(24px + var(--safe-l, 0px)); --ico:url(assets/icons/icon_pause.webp); }
+#muteBtn { left:calc(112px + var(--safe-l, 0px)); --ico:url(assets/icons/icon_sound_on.webp); }
 #muteBtn.is-muted { --ico:url(assets/icons/icon_sound_off.webp); }
-#fsBtn { left:200px; --ico:url(assets/icons/icon_fullscreen.webp); }
+#fsBtn { left:calc(200px + var(--safe-l, 0px)); --ico:url(assets/icons/icon_fullscreen.webp); }
 #fsBtn.is-fs { --ico:url(assets/icons/icon_fullscreen_exit.webp); }
-#levelTag { position:absolute; left:740px; top:270px; width:440px; height:46px; --img:url(assets/ui/panels/ui_panel_hud_plate.webp); --sl:64; --bw:23px; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:800; color:#e6e2d8; white-space:nowrap; }
-#diffTag { position:absolute; left:294px; top:110px; height:48px; padding:0 22px; --img:url(assets/ui/panels/ui_panel_hud_plate.webp); --sl:64; --bw:22px; display:flex; align-items:center; font-size:22px; font-weight:700; color:#e3dccb; white-space:nowrap; }
+#levelTag { position:absolute; left:calc(50% - 220px); top:270px; width:440px; height:46px; --img:url(assets/ui/panels/ui_panel_hud_plate.webp); --sl:64; --bw:23px; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:800; color:#e6e2d8; white-space:nowrap; }
+#diffTag { position:absolute; left:calc(294px + var(--safe-l, 0px)); top:calc(110px + var(--safe-t, 0px)); height:48px; padding:0 22px; --img:url(assets/ui/panels/ui_panel_hud_plate.webp); --sl:64; --bw:22px; display:flex; align-items:center; font-size:22px; font-weight:700; color:#e3dccb; white-space:nowrap; }
 
 /* ── 底部操作帶：左題目＋作答、右 2×2 單位卡 ── */
-#bp { position:absolute; left:0; top:0; width:0; height:0; z-index:3; }
+#bp { position:absolute; inset:0; z-index:3; pointer-events:none; }
+#mathSide,#unitSide { pointer-events:auto; }
 #bpRow { display:contents; }
-#mathSide { position:absolute; left:24px; top:778px; width:960px; height:288px; --img:url(assets/ui/panels/ui_panel_quiz_dock_v3.webp); --sl:120 180 120 180; --bw:60px 90px 60px 90px; }
+#mathSide { position:absolute; left:calc(24px + var(--safe-l, 0px)); top:calc(778px - var(--safe-b, 0px)); width:960px; height:288px; --img:url(assets/ui/panels/ui_panel_quiz_dock_v3.webp); --sl:120 180 120 180; --bw:60px 90px 60px 90px; }
 #mathSide:has(#fb.fb-ok) { --img:url(assets/ui/panels/ui_panel_quiz_dock_ok_v3.webp); }
 #mathSide:has(#fb.fb-no) { --img:url(assets/ui/panels/ui_panel_quiz_dock_no_v3.webp); }
 #qLine { position:absolute; left:28px; right:28px; top:27px; height:64px; display:flex; align-items:center; justify-content:center; }
@@ -87,7 +92,7 @@ button:focus-visible { outline:4px solid #ffd76a; outline-offset:3px; }
 .cBtn[disabled] { --img:url(assets/ui/buttons/ui_btn_answer_disabled_v3.webp); color:#9b9890; cursor:default; }
 .cBtn.c-ok { --img:url(assets/ui/buttons/ui_btn_answer_correct_v3.webp)!important; color:#d4ffd8!important; }
 .cBtn.c-no { --img:url(assets/ui/buttons/ui_btn_answer_wrong_v3.webp)!important; color:#ffd2cb!important; }
-#unitSide { position:absolute; left:1000px; top:778px; width:896px; height:288px; }
+#unitSide { position:absolute; right:calc(24px + var(--safe-r, 0px)); left:auto; top:calc(778px - var(--safe-b, 0px)); width:896px; height:288px; }
 #ubtns { position:relative; width:100%; height:100%; display:grid; grid-template-columns:repeat(2,440px); grid-template-rows:repeat(2,136px); gap:16px; }
 .ub,.ublock { --img:url(assets/ui/cards/ui_card_unit_normal_v3.webp); --sl:72 72 72 280; --bw:36px 36px 36px 140px; border:0; background:none; color:#eee8da; text-align:left; cursor:pointer; }
 .ub { display:block; }
@@ -150,7 +155,9 @@ button:focus-visible { outline:4px solid #ffd76a; outline-offset:3px; }
 #loadPct { font-size:18px; font-weight:800; color:#e6dfcf; }
 
 @media (pointer:coarse) and (orientation:landscape) { /* 手機橫向：圓形按鈕放大，較好按 */
-  .ctrl-btn { width:104px; height:104px; top:92px; } #muteBtn { left:136px; } #fsBtn { left:248px; } #diffTag { left:364px; top:120px; } }
+  .ctrl-btn { width:104px; height:104px; top:calc(92px + var(--safe-t, 0px)); }
+  #muteBtn { left:calc(136px + var(--safe-l, 0px)); } #fsBtn { left:calc(248px + var(--safe-l, 0px)); }
+  #diffTag { left:calc(364px + var(--safe-l, 0px)); top:calc(120px + var(--safe-t, 0px)); } }
 
 /* ── 直向手機／窄螢幕：HUD、戰場、操作區上下排列 ── */
 @media (orientation:portrait) and (max-width:980px) {
@@ -160,7 +167,8 @@ button:focus-visible { outline:4px solid #ffd76a; outline-offset:3px; }
   #sw { position:relative; transform:none!important; width:100%; }
   #gc { --u:min(1px,calc(100vw / 780)); --k:min(.62px,calc(100vw / 1250)); width:100%; height:auto; display:flex; flex-direction:column; background:#12141b; }
   #hud { position:relative; order:0; display:grid; grid-template-columns:1fr 1fr; gap:6px 8px; padding:8px; background:linear-gradient(#1b1e28,#12141b); }
-  .side-hud { position:relative; top:auto; left:auto!important; width:auto; height:calc(var(--k)*70); min-height:40px; grid-row:2; }
+  .side-hud { position:relative; top:auto; left:auto!important; right:auto; width:auto; height:calc(var(--k)*70); min-height:40px; grid-row:2; }
+  #hudC,#unitSide { right:auto; }
   #hudP .hpframe { --bw:calc(var(--k)*25) calc(var(--k)*30) calc(var(--k)*25) calc(var(--k)*95); }
   #hudC .hpframe { --bw:calc(var(--k)*25) calc(var(--k)*95) calc(var(--k)*25) calc(var(--k)*30); }
   .side-hud { --kk:calc(100% / 70); }
@@ -184,7 +192,7 @@ button:focus-visible { outline:4px solid #ffd76a; outline-offset:3px; }
   #diffTag { position:relative; left:auto; top:auto; height:auto; min-height:28px; padding:4px 10px; --bw:9px; font-size:12px; white-space:normal; }
   #scene { position:relative; inset:auto; order:1; width:100%; aspect-ratio:1920 / 790; overflow:hidden; }
   #cv { width:100%; height:auto; }
-  #bp { position:relative; width:100%; height:auto; order:2; padding:8px; display:flex; flex-direction:column; gap:8px; }
+  #bp { position:relative; inset:auto; width:100%; height:auto; order:2; padding:8px; display:flex; flex-direction:column; gap:8px; pointer-events:auto; }
   #mathSide { position:relative; left:auto; top:auto; width:100%; height:auto; padding:calc(var(--u)*27) calc(var(--u)*28) calc(var(--u)*30); --bw:calc(var(--u)*60) calc(var(--u)*90); }
   #qLine { position:relative; left:auto; right:auto; top:auto; height:calc(var(--u)*64); min-height:40px; flex-wrap:wrap; gap:4px; }
   #qtext { font-size:max(24px,calc(var(--u)*50)); }
@@ -218,6 +226,7 @@ button:focus-visible { outline:4px solid #ffd76a; outline-offset:3px; }
 </style>
 </head>
 <body>
+<div id="safeProbe"></div>
 <div id="viewport"><div id="sw"><div id="gc">
 
   <!-- ── 戰場（Canvas 2D 分件動畫） ── -->
@@ -316,15 +325,37 @@ button:focus-visible { outline:4px solid #ffd76a; outline-offset:3px; }
 <script>
 'use strict';
 // ═══════════════════════════════════════════════════════════
-//  RESPONSIVE SCALING（1920×1080 舞台；直向手機改為上下排列）
+//  RESPONSIVE SCALING
+//  直向手機：上下排列（不縮放舞台）。
+//  橫向 ≤16:9：1920×1080 等比塞進螢幕（與舊版相同）。
+//  橫向 >16:9：依高度縮放，舞台加寬到滿版，戰場與背景向左右延伸，
+//  操作區左題右卡、血條左右釘邊。安全區（瀏海）只推開 HUD，背景仍滿版。
 // ═══════════════════════════════════════════════════════════
 const PORTRAIT_MQ=window.matchMedia('(orientation:portrait) and (max-width:980px)');
+let STAGE_W=1920;
+function safeInsets(){
+  const p=document.getElementById('safeProbe'),s=getComputedStyle(p);
+  const n=v=>{const x=parseFloat(v);return x>0?x:0;};
+  return {l:n(s.width),t:n(s.height),r:n(s.borderRightWidth),b:n(s.borderBottomWidth)};
+}
 function scaleGame(){
-  const sw=document.getElementById('sw');
-  if(PORTRAIT_MQ.matches){sw.style.transform='none';}
-  else{
-    const vw=window.innerWidth,vh=window.innerHeight,s=Math.min(vw/1920,vh/1080);
-    const tx=Math.max(0,(vw-1920*s)/2),ty=Math.max(0,(vh-1080*s)/2);
+  const sw=document.getElementById('sw'),gc=document.getElementById('gc');
+  if(PORTRAIT_MQ.matches){
+    sw.style.transform='none';sw.style.width='';gc.style.width='';
+    gc.style.removeProperty('--safe-l');gc.style.removeProperty('--safe-r');
+    gc.style.removeProperty('--safe-t');gc.style.removeProperty('--safe-b');
+    STAGE_W=1920;
+  }else{
+    const vw=window.innerWidth,vh=window.innerHeight,wide=vw/Math.max(1,vh)>16/9+1e-4;
+    const ins=safeInsets();
+    let s,tx,ty,dw;
+    if(wide){s=vh/1080;dw=vw/s;tx=0;ty=0;}
+    else{s=Math.min(vw/1920,vh/1080);dw=1920;tx=Math.max(0,(vw-1920*s)/2);ty=Math.max(0,(vh-1080*s)/2);}
+    STAGE_W=dw;
+    gc.style.width=dw+'px';sw.style.width=dw+'px';
+    const px=v=>(v/Math.max(s,1e-4))+'px';
+    gc.style.setProperty('--safe-l',px(ins.l));gc.style.setProperty('--safe-r',px(ins.r));
+    gc.style.setProperty('--safe-t',px(ins.t));gc.style.setProperty('--safe-b',px(ins.b));
     sw.style.transform=`translate(${tx}px,${ty}px) scale(${s})`;
   }
   if(typeof resizeCanvasV3==='function')resizeCanvasV3();
@@ -876,7 +907,9 @@ const EDGE_P=F_(380),EDGE_C=F_(1540);           // 城堡內緣（場景座標�
 const SIMK=(EDGE_C-EDGE_P)/(C_CX-CW);            // 每 1 模擬 px = 多少場景 px（只用於繪圖）
 const FEET={soldier:894,tank:902,robot:912};     // 各兵種腳底線（定稿示意圖）
 const D2R=Math.PI/180;
-function wx(x){return EDGE_P+(x-CW)*SIMK;}
+function viewEdgeC(){return STAGE_W<=1920.5?EDGE_C:EDGE_C+(STAGE_W-1920)/SCN.S;}
+function viewSimK(){return STAGE_W<=1920.5?SIMK:(viewEdgeC()-EDGE_P)/(C_CX-CW);}
+function wx(x){return EDGE_P+(x-CW)*viewSimK();}
 function whgt(h){return h<=50?h*2.4:120+(h-50)*5.4;} // 模擬高度 → 畫面高度（空中拉高，對齊示意圖飛機高度）
 function wy(y){return SCN.GY-whgt(GY-y);}
 function wyCastle(y){return SCN.GY-(GY-y)*(684/CH);}
@@ -903,19 +936,38 @@ function bootV3(){
 }
 
 // ── 畫布解析度（最多 1920 寬；依實際顯示大小調整，省手機效能） ──
-let RS=1,bgSky=null,bgLand=null;
+let RS=1,bgSky=null,bgLand=null,bgKey='';
 function resizeCanvasV3(force){
-  const cssW=PORTRAIT_MQ.matches?(cv.getBoundingClientRect().width||window.innerWidth):1920*Math.min(window.innerWidth/1920,window.innerHeight/1080);
+  const portrait=PORTRAIT_MQ.matches,dw=portrait?1920:STAGE_W;
+  const cssW=portrait?(cv.getBoundingClientRect().width||window.innerWidth)
+    :(STAGE_W>1920.5?window.innerWidth:1920*Math.min(window.innerWidth/1920,window.innerHeight/1080));
   const dpr=Math.min(window.devicePixelRatio||1,3);
-  const target=Math.max(960,Math.min(1920,Math.round(cssW*dpr/64)*64));
-  if(target!==cv.width||force){
-    if(target!==cv.width){cv.width=target;cv.height=Math.round(target*1080/1920);}
-    RS=cv.width/1920;buildBgCache();
+  const cap=portrait||STAGE_W<=1920.5?1920:2880;
+  const target=Math.max(960,Math.min(cap,Math.round(cssW*dpr/64)*64));
+  const th=Math.round(target*1080/dw),key=target+'x'+th+'@'+Math.round(dw);
+  if(cv.width!==target||cv.height!==th){cv.width=target;cv.height=th;}
+  if(key!==bgKey||force){RS=cv.width/dw;bgKey=key;buildBgCache();}
+}
+// 比 16:9 更寬時：左右兩半沿用 1920 構圖（城堡背後的景色不換），中間補可重複的背景。
+function paintSplit(g,im,y,w,h){
+  if(!im)return;
+  if(STAGE_W<=1920.5){g.drawImage(im,-SCN.X0,y,w,h);return;}
+  const base=1920/SCN.S,sceneW=STAGE_W/SCN.S,extra=sceneW-base,mid=base*0.5,src=-SCN.X0,seam=mid+extra,feather=180,strips=28;
+  const clipDraw=(x,wid,draw)=>{g.save();g.beginPath();g.rect(x,y-4,wid,h+8);g.clip();draw();g.restore();};
+  clipDraw(0,mid+1,()=>g.drawImage(im,src,y,w,h));
+  clipDraw(mid-1,extra+2,()=>{for(let x=src-w;x<seam;x+=w)if(x+w>mid&&x<seam)g.drawImage(im,x,y,w,h);});
+  // 右半邊跟著城堡走。接縫分成幾條漸亮的直條，避免天空和樹林被切成一條硬線。
+  for(let i=0;i<strips;i++){
+    const x0=seam-feather+feather*i/strips,x1=seam-feather+feather*(i+1)/strips;
+    g.save();g.globalAlpha=(i+1)/strips;g.beginPath();g.rect(x0,y-4,x1-x0+0.8,h+8);g.clip();
+    g.drawImage(im,src+extra,y,w,h);g.restore();
   }
+  clipDraw(seam-1,sceneW-seam+8,()=>g.drawImage(im,src+extra,y,w,h));
 }
 function layer(g,id,dx){
   const a=AS[id],im=img(id);if(!a||!im)return;
-  g.drawImage(im,-SCN.X0+(dx||0),a.place?a.place.y_top:0,a.file_size[0],a.file_size[1]);
+  if(dx){g.drawImage(im,-SCN.X0+dx,a.place?a.place.y_top:0,a.file_size[0],a.file_size[1]);return;}
+  paintSplit(g,im,a.place?a.place.y_top:0,a.file_size[0],a.file_size[1]);
 }
 function buildBgCache(){
   if(!TB_READY)return;
@@ -923,7 +975,7 @@ function buildBgCache(){
   bgSky=mk();let g=bgSky.getContext('2d');
   g.setTransform(RS*SCN.S,0,0,RS*SCN.S,0,RS*SCN.TY);layer(g,'bg_sky');
   // 場景下方（被操作帶遮住的區域）：延伸暗色地面
-  g.setTransform(RS,0,0,RS,0,0);const gr=g.createLinearGradient(0,880,0,1080);gr.addColorStop(0,'#3a3226');gr.addColorStop(1,'#0e0f15');g.fillStyle=gr;g.fillRect(0,890,1920,190);
+  g.setTransform(RS,0,0,RS,0,0);const gr=g.createLinearGradient(0,880,0,1080);gr.addColorStop(0,'#3a3226');gr.addColorStop(1,'#0e0f15');g.fillStyle=gr;g.fillRect(0,890,Math.max(1920,STAGE_W),190);
   bgLand=mk();g=bgLand.getContext('2d');
   g.setTransform(RS*SCN.S,0,0,RS*SCN.S,0,RS*SCN.TY);
   for(const id of ['bg_mountains','bg_forest','bg_meadow','bg_lane'])layer(g,id);
@@ -932,7 +984,7 @@ function buildBgCache(){
 // ── 城堡：四態依生命比例切換，0.18 秒淡入；旗面擺動 ≤ ±6° ──
 const CAS={player:{fac:'ally',edge:EDGE_P,state:'intact',prev:null,fadeAt:0,side:'player'},cpu:{fac:'enemy',edge:EDGE_C,state:'intact',prev:null,fadeAt:0,side:'cpu'}};
 function castleStateFor(hp,max){if(hp<=0)return'ruin';const r=hp/max;return r<.4?'heavy':r<.75?'light':'intact';}
-function castleGC(c){const m=TBM.castles[c.fac];return [c.edge+(m.ground_contact[0]-m.inner_edge_x)/1.5,SCN.GY];}
+function castleGC(c){const m=TBM.castles[c.fac],edge=c.side==='player'?EDGE_P:viewEdgeC();return [edge+(m.ground_contact[0]-m.inner_edge_x)/1.5,SCN.GY];}
 function drawCastleV3(side,hp){
   const c=CAS[side],m=TBM.castles[c.fac];if(!m)return;
   const st=castleStateFor(hp,levelCastleHP(side));
@@ -1024,26 +1076,70 @@ function hurtAmt(u){
   if(u.hp<u._hp)u._hurtAt=u.artTick;u._hp=u.hp;
   const d=u.artTick-u._hurtAt;return d>=0&&d<10?1-d/10:0;
 }
+// 槍口錨點（anchors_fx，@3x，原點＝腳底）。跟著該零件的後座、父關節與群組旋轉走。
+const MUZZLE_PART={
+  soldier:{part:'weapon',key:'soldier_muzzle',anchor:'muzzle'},
+  tank:{part:'barrel',key:'tank_muzzle',anchor:'muzzle'},
+  airplane:{part:'bomb',key:'plane_bomb_release',anchor:'bomb_release'},
+  robot:{part:'arm_front',key:'robot_laser_emit',anchor:'laser_emit'},
+};
+function muzzleAnchor(type){
+  const s=MUZZLE_PART[type],af=TBM.anchors_fx,rg=TBM.rigs[type];
+  return (af&&af[s.key])||(rg&&rg.anchors&&rg.anchors[s.anchor]);
+}
+function rot2(x,y,ang){const c=Math.cos(ang),n=Math.sin(ang);return [x*c-y*n,x*n+y*c];}
+function xformPartPoint(type,pose,partId,pt){
+  const part=rigPart(type,partId),pp=pose[partId]||{};
+  let x=pt[0],y=pt[1],ang=pp.rot||0;
+  if(ang){const v=rot2(x-part.at[0],y-part.at[1],ang);x=part.at[0]+(pp.dx||0)+v[0];y=part.at[1]+(pp.dy||0)+v[1];}
+  else{x+=(pp.dx||0);y+=(pp.dy||0);}
+  if(pp.parent){
+    const par=pose[pp.parent]||{},pr=rigPart(type,pp.parent),pang=par.rot||0;
+    const v=rot2(x-pr.at[0],y-pr.at[1],pang);
+    x=pr.at[0]+(par.dx||0)+v[0];y=pr.at[1]+(par.dy||0)+v[1];
+  }
+  if(part.group&&pose.groups&&pose.groups[part.group]){
+    const g=pose.groups[part.group],cn=TBM.rigs[type].groups[part.group].center,gang=g.rot||0;
+    const v=rot2(x-cn[0],y-cn[1],gang);
+    x=cn[0]+(g.dx||0)+v[0];y=cn[1]+(g.dy||0)+v[1];
+  }
+  const root=pose.root||{};
+  if(root.rot){const v=rot2(x,y,root.rot);x=v[0];y=v[1];}
+  x+=(root.dx||0);y+=(root.dy||0);
+  return [x,y];
+}
+function unitPose(u){
+  const t=(u.artTick||0)+(u.id||0)*7,hurt=hurtAmt(u);
+  return u.type==='soldier'?poseSoldier(u,t,hurt):u.type==='tank'?poseTank(u,t):u.type==='airplane'?posePlane(u,t):poseRobot(u,t,hurt);
+}
+function muzzleRig(u,pose){
+  const spec=MUZZLE_PART[u.type],a=muzzleAnchor(u.type);if(!spec||!a)return [0,-80];
+  return xformPartPoint(u.type,pose||unitPose(u),spec.part,a);
+}
+function muzzleScene(u,pose){
+  const p=pose||unitPose(u),m=muzzleRig(u,p),[fx,fy]=unitFeet(u),sgn=u.side==='player'?1:-1;
+  return [fx+sgn*m[0]/3,fy+m[1]/3];
+}
+function sceneToScreen(pt){return [pt[0]*SCN.S,pt[1]*SCN.S+SCN.TY];}
 function poseSoldier(u,t,hurt){
   const walk=u.state==='walk',fire=(u.fireAnim||0)/12,s=walk?Math.sin(t*.2):0;
   const bob=walk?-Math.abs(Math.cos(t*.2))*5:Math.sin(t*.05)*1.5;
-  const mz=TBM.rigs.soldier.anchors.muzzle;
-  return {
+  const pose={
     leg_front:{rot:s*25*D2R},leg_back:{rot:-s*25*D2R},
     torso:{dy:bob},head:{dy:bob,variant:hurt>0?'head_hurt':null},
     arm_back:{dy:bob,rot:-s*8*D2R},flag:{dy:bob,rot:Math.sin(t*.15)*6*D2R},
     arm_front:{dy:bob,dx:-fire*fire*9,rot:(walk?s*3:0)*D2R},
     weapon:{parent:'arm_front'},root:{dx:-hurt*8},
-    fx:u.fireAnim>6?()=>sheetFx('fx_muzzle_rifle_add',(12-u.fireAnim)/1.5,mz[0]+60,mz[1]+bob,192):null,
   };
+  if(u.fireAnim>6)pose.fx=()=>{const m=muzzleRig(u,pose);sheetFx('fx_muzzle_rifle_add',(12-u.fireAnim)/1.5,m[0],m[1],192);};
+  return pose;
 }
 function poseTank(u,t){
   const walk=u.state==='walk',r=(u.fireAnim||0)/12,wr=walk?t*.09:0,rr=r*r;
   const p={groups:{body:{dy:walk?Math.sin(t*.35)*1.6:0,rot:-rr*1*D2R}},barrel:{dx:-36*rr},flag:{rot:Math.sin(t*.12)*5*D2R}};
   p.wheel_large_rear=p.wheel_large_front={rot:wr};
   for(let i=1;i<=5;i++)p['wheel_small_'+i]={rot:wr*1.28};
-  const mz=TBM.rigs.tank.anchors.muzzle;
-  if(u.fireAnim>5)p.fx=()=>sheetFx('fx_muzzle_cannon_add',(12-u.fireAnim)/1.75,mz[0]+90,mz[1],384);
+  if(u.fireAnim>5)p.fx=()=>{const m=muzzleRig(u,p);sheetFx('fx_muzzle_cannon_add',(12-u.fireAnim)/1.75,m[0],m[1],384);};
   return p;
 }
 function posePlane(u,t){
@@ -1054,12 +1150,12 @@ function posePlane(u,t){
 }
 function poseRobot(u,t,hurt){
   const walk=u.state==='walk',s=walk?Math.sin(t*.13):0,r=(u.fireAnim||0)/12;
-  const le=TBM.rigs.robot.anchors.laser_emit;
-  return {leg_front:{rot:s*14*D2R,dy:-Math.max(0,s)*6},leg_back:{rot:-s*14*D2R,dy:-Math.max(0,-s)*6},pelvis:{dy:-Math.abs(s)*4},
+  const pose={leg_front:{rot:s*14*D2R,dy:-Math.max(0,s)*6},leg_back:{rot:-s*14*D2R,dy:-Math.max(0,-s)*6},pelvis:{dy:-Math.abs(s)*4},
     groups:{upper:{dy:-Math.abs(s)*7+(walk?0:Math.sin(t*.035)*2)}},
     arm_back:{rot:-s*7*D2R},arm_front:{rot:s*6*D2R,dx:-r*r*12},head:{variant:hurt>0?'head_hurt':null},
-    core_glow:{alpha:.6+.4*Math.sin(t*.065)+r*.4},flag:{rot:Math.sin(t*.1)*5*D2R},root:{dx:-hurt*6},
-    fx:u.fireAnim>0?()=>{const g=TBM.rigs.robot.groups.upper;sheetFx(u.side==='player'?'fx_laser_charge_ally_add':'fx_laser_charge_enemy_add',(12-u.fireAnim)/3,le[0],le[1]-Math.abs(s)*7,192);}:null};
+    core_glow:{alpha:.6+.4*Math.sin(t*.065)+r*.4},flag:{rot:Math.sin(t*.1)*5*D2R},root:{dx:-hurt*6}};
+  if(u.fireAnim>0)pose.fx=()=>{const m=muzzleRig(u,pose);sheetFx(u.side==='player'?'fx_laser_charge_ally_add':'fx_laser_charge_enemy_add',(12-u.fireAnim)/3,m[0],m[1],192);};
+  return pose;
 }
 function unitFeet(u){
   const x=wx(u.x+u.sz/2);
@@ -1078,7 +1174,7 @@ function drawUnitV3(u){
     const dead=img(`unit_soldier_${fac}_dead_v2`),da=AS[`unit_soldier_${fac}_dead_v2`];
     if(dead&&p>.42){ctx.save();ctx.globalAlpha=Math.min(1,(p-.42)/.18);ctx.translate(x,y);if(flip)ctx.scale(-1,1);ctx.scale(1/3,1/3);ctx.drawImage(dead,-da.anchor_ground[0]-40,-da.anchor_ground[1],da.src_size[0],da.src_size[1]);ctx.restore();}
   }else{
-    const pose=u.type==='soldier'?poseSoldier(u,t,hurt):u.type==='tank'?poseTank(u,t):u.type==='airplane'?posePlane(u,t):poseRobot(u,t,hurt);
+    const pose=unitPose(u);
     if(u.type==='tank'&&hurt>0)pose.root={dx:-hurt*6};
     drawRig(u.type,fac,pose,x,y,flip,1);
     if(u.type==='tank'&&u.state==='walk'){const d=img('fx_dust_puff_01_alpha');if(d){const k=(t%40)/40;ctx.save();ctx.globalAlpha=.32*(1-k);const s=50+k*40;ctx.drawImage(d,x+(flip?1:-1)*(80+k*30)-s/2,y-s*.7,s,s);ctx.restore();}}
@@ -1114,8 +1210,48 @@ function drawDecor(v){
 }
 
 // ── 投射物／雷射／爆炸 ─────────────────────────────────────
+// 模擬座標照舊飛行；畫面起點改到槍口，越接近命中越回到模擬位置，所以爆炸仍落在目標上。
+function predictAim(u,p){
+  const isP=u.side==='player',en=nearest(u);
+  if(p.type==='bomb')return {x:en&&!en.fly?en.x+en.sz/2:(isP?C_CX+CW/2:P_CX+CW/2),y:GY};
+  if(en&&Math.abs((en.x+en.sz/2)-(u.x+u.sz/2))<=u.range+8)
+    return {x:en.x+en.sz/2,y:(p.type==='bullet'||p.type==='missile')?p.y:en.y+en.sz/2};
+  return {x:(isP?C_CX:P_CX)+CW/2,y:(p.type==='bullet'||p.type==='missile')?p.y:GY-CH/2};
+}
+function projScene(p){
+  if(!p._vis){
+    const type={bullet:'soldier',cannon:'tank',bomb:'airplane',missile:'airplane'}[p.type];
+    let best=null,bd=1e9;
+    for(const u of units){
+      if(u.type!==type||u.side!==p.side||u.state==='die')continue;
+      const isP=u.side==='player',sx=isP?u.x+u.sz+2:u.x-4,sy=u.y+u.sz*(u.foy??0.5);
+      const d=Math.hypot(p.x-sx,p.y-sy);if(d<bd){bd=d;best=u;}
+    }
+    let ox=0,oy=0,aim=null;
+    if(best&&bd<=9){const m=muzzleScene(best);ox=m[0]-wx(p.x);oy=m[1]-wy(p.y);aim=predictAim(best,p);}
+    p._vis={bornX:p.x,bornY:p.y,ox,oy,aim};
+  }
+  const v=p._vis,x=wx(p.x),y=wy(p.y);
+  if(!v.ox&&!v.oy)return [x,y];
+  const traveled=Math.hypot(p.x-v.bornX,p.y-v.bornY);
+  const total=v.aim?Math.max(1,Math.hypot(v.aim.x-v.bornX,v.aim.y-v.bornY)):1;
+  const k=Math.max(0,1-traveled/total);
+  return [x+v.ox*k,y+v.oy*k];
+}
+function laserScene(e){
+  const ally=e.x2>e.x1,side=ally?'player':'cpu';
+  let src=null,bd=1e9;
+  for(const u of units){
+    if(u.side!==side||u.type!=='robot'||u.state==='die')continue;
+    const ox=ally?u.x+u.sz:u.x,d=Math.hypot(e.x1-ox,e.y1-(u.y+u.sz*(u.foy??0.5)));
+    if(d<bd){bd=d;src=u;}
+  }
+  const x2=wx(e.x2),y2=wy(e.y2);
+  if(src&&bd<=12){const m=muzzleScene(src);return {x1:m[0],y1:m[1],x2,y2};}
+  return {x1:wx(e.x1)-(ally?20:-20),y1:FEET.robot-78,x2,y2};
+}
 function drawProjV3(p){
-  const x=wx(p.x),y=wy(p.y),dir=p.vx<0?-1:1;
+  const [x,y]=projScene(p),dir=p.vx<0?-1:1;
   const id={bullet:'proj_bullet_alpha',cannon:'proj_cannonball_alpha',bomb:'proj_bomb_alpha',missile:'proj_missile_alpha'}[p.type],a=AS[id],im=img(id);
   ctx.save();ctx.translate(x,y);
   if(p.type==='missile'||p.type==='bullet'){
@@ -1129,8 +1265,8 @@ function drawProjV3(p){
   ctx.restore();
 }
 function drawLaserV3(e){
-  const ally=e.x2>e.x1,dir=ally?1:-1,a=e.life/e.max;
-  const x1=wx(e.x1)-dir*20,y1=FEET.robot-78,x2=wx(e.x2),y2=wy(e.y2);
+  const ends=laserScene(e),ally=e.x2>e.x1,a=e.life/e.max;
+  const x1=ends.x1,y1=ends.y1,x2=ends.x2,y2=ends.y2;
   const beam=img(ally?'fx_laser_beam_ally_add':'fx_laser_beam_enemy_add'),L=Math.hypot(x2-x1,y2-y1);
   ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=Math.min(1,a*1.4);
   ctx.translate(x1,y1);ctx.rotate(Math.atan2(y2-y1,x2-x1));
@@ -1155,7 +1291,10 @@ function render(){
   trackRemovals();
   ctx.drawImage(bgSky,0,0);
   ctx.setTransform(RS*SCN.S,0,0,RS*SCN.S,0,RS*SCN.TY);
-  const cl=img('bg_clouds');if(cl){const off=(sceneT*.006)%2560;ctx.drawImage(cl,-SCN.X0-off,0,2560,540);ctx.drawImage(cl,-SCN.X0-off+2560,0,2560,540);}
+  const cl=img('bg_clouds');if(cl){const off=(sceneT*.006)%2560,cw=2560;
+    if(STAGE_W<=1920.5){ctx.drawImage(cl,-SCN.X0-off,0,cw,540);ctx.drawImage(cl,-SCN.X0-off+cw,0,cw,540);}
+    else{const sceneW=STAGE_W/SCN.S,x0=-SCN.X0-off,start=x0-Math.ceil(Math.max(0,x0)/cw)*cw;
+      for(let x=start;x<sceneW;x+=cw)ctx.drawImage(cl,x,0,cw,540);}}
   ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(bgLand,0,0);
   ctx.setTransform(RS*SCN.S,0,0,RS*SCN.S,0,RS*SCN.TY);
 
@@ -1178,24 +1317,24 @@ function render(){
     }
     ctx.restore();
   });
-  const fg=img('bg_foreground');if(fg)ctx.drawImage(fg,-SCN.X0,AS.bg_foreground.place.y_top,2560,96);
+  const fg=img('bg_foreground');if(fg)paintSplit(ctx,fg,AS.bg_foreground.place.y_top,2560,96);
 
   // 畫面座標（1920×1080）
   ctx.setTransform(RS,0,0,RS,0,0);
   if(!bottomGrad){bottomGrad=ctx.createLinearGradient(0,756,0,1080);bottomGrad.addColorStop(0,'rgba(10,12,20,0)');bottomGrad.addColorStop(1,'rgba(10,12,20,.6)');}
-  ctx.fillStyle=bottomGrad;ctx.fillRect(0,756,1920,324);
+  ctx.fillStyle=bottomGrad;ctx.fillRect(0,756,Math.max(1920,STAGE_W),324);
 
   // 煙火（勝利時）
   if(fwp.length){
     ctx.save();ctx.globalCompositeOperation='lighter';const gl=img('fx_glow_soft_add');
-    fwp.forEach(p=>{const a=p.life/p.max,x=p.x/W*1920,y=p.y/H*700;ctx.globalAlpha=a*.95;ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(x,y,p.r*2.2,0,Math.PI*2);ctx.fill();if(gl){ctx.globalAlpha=a*.35;ctx.drawImage(gl,x-18,y-18,36,36);}});
+    fwp.forEach(p=>{const a=p.life/p.max,x=p.x/W*Math.max(1920,STAGE_W),y=p.y/H*700;ctx.globalAlpha=a*.95;ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(x,y,p.r*2.2,0,Math.PI*2);ctx.fill();if(gl){ctx.globalAlpha=a*.35;ctx.drawImage(gl,x-18,y-18,36,36);}});
     ctx.restore();
   }
 
   // 備戰倒數圓環
   if(prepPhase&&running){
     const remaining=Math.ceil((PREP_DUR-prepFrames)/60),urgent=remaining<=5,prog=(PREP_DUR-prepFrames)/PREP_DUR;
-    const rx=878,ry=100,rs=163,cx=rx+rs/2,cy=ry+rs/2,arc=img('ui_ring_prep_arc'),frame=img('ui_ring_prep_frame');
+    const ox=(Math.max(1920,STAGE_W)-1920)/2,rx=878+ox,ry=100,rs=163,cx=rx+rs/2,cy=ry+rs/2,arc=img('ui_ring_prep_arc'),frame=img('ui_ring_prep_frame');
     ctx.save();
     ctx.fillStyle='rgba(14,16,24,.72)';ctx.beginPath();ctx.arc(cx,cy,rs*.33,0,Math.PI*2);ctx.fill();
     if(arc){ctx.save();ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,rs,-Math.PI/2,-Math.PI/2+prog*Math.PI*2);ctx.closePath();ctx.clip();if(urgent)ctx.filter='hue-rotate(-40deg) saturate(1.6)';ctx.drawImage(arc,rx,ry,rs,rs);ctx.restore();}

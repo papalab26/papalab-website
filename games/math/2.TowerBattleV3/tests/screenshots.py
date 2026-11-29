@@ -1,8 +1,10 @@
-"""V3 screenshots (desktop 1920x1080, phone landscape 844x390, phone portrait 390x844) and a check of the
-desktop layout against layout_v3 in assets/manifest.js (the coordinates used by the mockup
-rigtests/b4_battle_full_ui_mock_v3.png). If the mockup is available, a side-by-side image is written too."""
+"""V3 screenshots (desktop 1920x1080, phone landscape 844x390 / 932x430 / 1000x450, phone portrait 390x844)
+and a check of the desktop layout against layout_v3 in assets/manifest.js. Wider-than-16:9 landscape
+must fill the width (no black side bars) with the quiz dock on the left and unit cards on the right.
+If the mockup is available, a side-by-side image is written too."""
 import json, os
 from pathlib import Path
+from PIL import Image
 from playwright.sync_api import sync_playwright
 from _harness import serve, launch, open_game, ROOT
 OUT=os.environ.get('TB_SCREENS','/workspace/tower_war_v3/v3_build_screens/');os.makedirs(OUT,exist_ok=True)
@@ -21,9 +23,14 @@ SETUP="""()=>{difficulty='easy';startLevel(3);prepPhase=false;units=[];
 def rect(page,sel):
     return page.evaluate("""(s)=>{const g=document.getElementById('gc').getBoundingClientRect(),k=g.width/1920,r=document.querySelector(s).getBoundingClientRect();
       return {x:Math.round((r.left-g.left)/k),y:Math.round((r.top-g.top)/k),w:Math.round(r.width/k),h:Math.round(r.height/k)};}""",sel)
+def edge_luma(path):
+    im=Image.open(path).convert('RGB');w,h=im.size;y=int(h*0.42)
+    def lum(x):
+        r,g,b=im.getpixel((x,y));return max(r,g,b)
+    return lum(4),lum(w-5),w,h
 with sync_playwright() as p:
     browser=launch(p);httpd,url=serve();errors=[];shots=[]
-    for name,vw,vh,mobile in [('desktop_1920x1080',1920,1080,False),('phone_landscape_844x390',844,390,True),('phone_portrait_390x844',390,844,True)]:
+    for name,vw,vh,mobile in [('desktop_1920x1080',1920,1080,False),('phone_landscape_844x390',844,390,True),('phone_landscape_932x430',932,430,True),('phone_landscape_1000x450',1000,450,True),('phone_portrait_390x844',390,844,True)]:
         ctx=browser.new_context(viewport={'width':vw,'height':vh},device_scale_factor=3 if mobile else 1,is_mobile=mobile,has_touch=mobile)
         page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
         open_game(page,url);page.screenshot(path=OUT+f'{name}_menu.png');shots.append(f'{name}_menu.png')
@@ -44,7 +51,33 @@ with sync_playwright() as p:
                 got=rect(page,sel);d=max(abs(got[k]-want[k]) for k in 'xywh');worst=max(worst,d)
                 assert d<=2,(sel,got,want)
             print(f'PASS desktop layout matches layout_v3 for {len(checks)} UI blocks (max deviation {worst}px)')
+        if 'landscape' in name:
+            dock=page.evaluate("""()=>{const b=id=>document.getElementById(id).getBoundingClientRect();
+              const m=b('mathSide'),u=b('unitSide'),hp=b('hudP'),hc=b('hudC'),pts=b('midTitle');
+              return {ml:m.left,ur:u.right,hl:hp.left,hr:hc.right,pc:(pts.left+pts.right)/2,vw:innerWidth};}""")
+            assert dock['ml']<24 and dock['vw']-dock['ur']<24,(name,dock)
+            assert dock['hl']<24 and dock['vw']-dock['hr']<24,(name,dock)
+            assert abs(dock['pc']-dock['vw']/2)<36,(name,dock)
+            left,right,iw,ih=edge_luma(OUT+f'{name}_battle.png')
+            assert left>40 and right>40,(name,'edge looks like a black bar',left,right,iw,ih)
+            print(f'PASS {name} full-bleed landscape (edge luma {left}/{right}, dock pinned)')
+        if name.startswith('phone_portrait'):
+            assert page.evaluate("""()=>{const c=document.getElementById('scene').getBoundingClientRect(),m=document.getElementById('mathSide').getBoundingClientRect();return m.top>=c.bottom-2;}""")
+            print('PASS portrait stack unchanged (quiz below the battlefield)')
         ctx.close()
+    # 瀏海：背景仍貼齊螢幕邊緣，題目面板與出兵卡往內讓出安全區。
+    ctx=browser.new_context(viewport={'width':844,'height':390},is_mobile=True,has_touch=True)
+    page=ctx.new_page();open_game(page,url);page.evaluate(SETUP)
+    before=page.evaluate("document.getElementById('mathSide').getBoundingClientRect().left")
+    page.evaluate("document.getElementById('safeProbe').style.width='36px';document.getElementById('safeProbe').style.borderRightWidth='28px';scaleGame()")
+    inset=page.evaluate("""()=>{const m=document.getElementById('mathSide').getBoundingClientRect(),u=document.getElementById('unitSide').getBoundingClientRect();
+      return {ml:m.left,gap:innerWidth-u.right};}""")
+    assert inset['ml']>before+24 and 20<inset['gap']<48,inset
+    page.screenshot(path=OUT+'phone_landscape_844x390_safe.png')
+    left,right,_,_=edge_luma(OUT+'phone_landscape_844x390_safe.png')
+    assert left>40 and right>40,('safe-area still full bleed',left,right)
+    print(f'PASS safe-area insets push the dock in ({before:.0f}px -> {inset["ml"]:.0f}px) while the battlefield stays full bleed')
+    ctx.close()
     assert not errors,errors
     print('PASS screenshots:',', '.join(shots))
     if MOCK.exists():

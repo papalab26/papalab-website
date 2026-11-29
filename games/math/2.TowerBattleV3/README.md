@@ -28,7 +28,8 @@
 - 30 秒後不管讀完沒有都會進遊戲
 
 ## 版面
-- 電腦和手機橫向：1920×1080 舞台等比例縮放
+- 電腦與一般橫向（不比 16:9 更寬）：1920×1080 舞台等比例縮放
+- 比 16:9 更寬的手機橫向（含全螢幕）：戰場與背景拉滿寬度，城堡留在左右邊緣；題目在左、出兵卡在右；血條左右釘邊。瀏海只把 HUD 往內推，背景仍滿版
 - 手機直向（寬度 ≤ 980 且是直的）：最上面是血條和點數，中間是戰場，下面是題目和出兵卡
 
 ## 測試
@@ -43,5 +44,6 @@ python3 tests/levels.py
 python3 tests/improvements.py
 python3 tests/music_overlap.py
 python3 tests/play_through.py      # 四關都測：輸 → 重新挑戰 → 贏 → 下一關／再玩
-python3 tests/screenshots.py       # 三種螢幕截圖，並比對版面座標是否符合 layout_v3
+python3 tests/screenshots.py       # 桌面／寬螢幕橫向／直向截圖，並比對版面座標是否符合 layout_v3
+python3 tests/muzzle.py            # 子彈、砲彈、飛彈、炸彈、雷射出點對齊槍口
 ```
